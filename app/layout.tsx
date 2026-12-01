@@ -8,19 +8,19 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
-        url: '/chem/icon-light-32x32.png',
+        url: '/Chem/icon-light-32x32.png',
         media: '(prefers-color-scheme: light)',
       },
       {
-        url: '/chem/icon-dark-32x32.png',
+        url: '/Chem/icon-dark-32x32.png',
         media: '(prefers-color-scheme: dark)',
       },
       {
-        url: '/chem/icon.svg',
+        url: '/Chem/icon.svg',
         type: 'image/svg+xml',
       },
     ],
-    apple: '/chem/apple-icon.png',
+    apple: '/Chem/apple-icon.png',
   },
 }
 
