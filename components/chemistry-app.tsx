@@ -120,10 +120,25 @@ export default function ChemistryApp() {
     const text = question.trim(); if (!text || tutorBusy) return
     const next = [...messages, { role: 'user' as const, content: text }]; setMessages(next); setQuestion(''); setTutorBusy(true)
     try {
-      const response = await fetch('/api/tutor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next.slice(-10), lesson: lesson.title, topic: lesson.unitTitle }) })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'The tutor is temporarily unavailable.')
-      setMessages([...next, { role: 'assistant', content: data.answer }])
+      const apiBase = 'https://gen.pollinations.ai'
+      const catalogResponse = await fetch(`${apiBase}/v1/models?free=true`)
+      if (!catalogResponse.ok) throw new Error('Could not load free tutor models. Please try again shortly.')
+      const catalog = await catalogResponse.json() as { data?: { id?: string; name?: string; category?: string; paid_only?: boolean; free?: boolean; supported_endpoints?: string[] }[]; models?: { id?: string; name?: string; category?: string; paid_only?: boolean; free?: boolean; supported_endpoints?: string[] }[] }
+      const available = (catalog.data ?? catalog.models ?? []).filter((item) => (item.free === true || item.paid_only === false) && (item.category === 'text' || item.supported_endpoints?.includes('/v1/chat/completions')))
+      const model = available.find((item) => item.id || item.name)
+      if (!model) throw new Error('No free text models are currently available.')
+      const system = `You are a careful, supportive Grade 10 chemistry tutor. The student is currently studying “${lesson.title}” in ${lesson.unitTitle}. Explain at a Grade 10 level with clear steps, units, and balanced equations. When the student asks for an answer or is stuck, give a useful hint first and invite them to reason it out before revealing the solution. If they explicitly ask for the full answer, show it step by step. Be accurate and do not guess: say when you are uncertain or when information is missing. Use plain text, readable chemical formulas, and distinguish coefficients from subscripts.`
+      const response = await fetch(`${apiBase}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: model.id ?? model.name, messages: [{ role: 'system', content: system }, ...next.slice(-10)], temperature: 0.35, max_tokens: 700 }),
+        signal: AbortSignal.timeout(25000),
+      })
+      if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'Pollinations requires authentication for the available models.' : `Tutor service returned ${response.status}. Please try again shortly.`)
+      const data = await response.json() as { choices?: { message?: { content?: string } }[] }
+      const answer = data.choices?.[0]?.message?.content
+      if (!answer) throw new Error('The tutor returned an empty answer. Please try again.')
+      setMessages([...next, { role: 'assistant', content: answer }])
     } catch (error) { setMessages([...next, { role: 'assistant', content: `${error instanceof Error ? error.message : 'Could not reach the tutor.'} Your lessons and practice are still available.` }]) }
     finally { setTutorBusy(false) }
   }
