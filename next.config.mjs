@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'export',
-  basePath: '/chem',
+  basePath: '/Chem',
   trailingSlash: true,
   typescript: {
     ignoreBuildErrors: true,
