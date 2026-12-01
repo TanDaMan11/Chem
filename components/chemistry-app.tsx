@@ -128,14 +128,22 @@ export default function ChemistryApp() {
       const catalog = await catalogResponse.json() as { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[] | { data?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[]; models?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[] }
       const models = Array.isArray(catalog) ? catalog : catalog.data ?? catalog.models ?? []
       const numericPrices = (value: unknown): number[] => {
-        if (typeof value === 'number') return [value]
+        if (typeof value === 'number' && Number.isFinite(value)) return [value]
+        if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return [Number(value)]
         if (Array.isArray(value)) return value.flatMap(numericPrices)
         if (value && typeof value === 'object') return Object.values(value as Record<string, unknown>).flatMap(numericPrices)
         return []
       }
       const available = models.filter((item) => {
-        const prices = numericPrices(item.pricing)
-        return item.paid_only !== true && (item.free === true || (prices.length > 0 && prices.every((price) => price === 0)))
+        // Pollinations now returns price values as strings, not numbers.
+        // Only select models whose complete declared pricing is explicitly zero.
+        if (item.agent === true) return false
+        const prices = [
+          ...numericPrices(item.pricing),
+          ...numericPrices(item.pricing_variants),
+          ...numericPrices(item.pricing_adjustments),
+        ]
+        return item.free === true || (prices.length > 0 && prices.every((price) => price === 0))
       })
       const model = available.find((item) => item.id || item.name)
       if (!model) throw new Error('No zero-cost text models are currently listed by Pollinations. Your lessons and practice are still available.')
@@ -155,7 +163,7 @@ export default function ChemistryApp() {
       const answer = data.choices?.[0]?.message?.content
       if (!answer) throw new Error('The tutor returned an empty answer. Please try again.')
       setMessages([...next, { role: 'assistant', content: answer }])
-    } catch (error) { setMessages([...next, { role: 'assistant', content: `${error instanceof Error ? error.message : 'Could not reach the tutor.'} Your lessons and practice are still available.` }]) }
+    } catch (error) { setMessages([...next, { role: 'assistant', content: error instanceof Error ? error.message : 'Could not reach the tutor.' }]) }
     finally { setTutorBusy(false) }
   }
 
