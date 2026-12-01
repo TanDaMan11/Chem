@@ -151,9 +151,18 @@ export default function ChemistryApp() {
       const apiBase = 'https://gen.pollinations.ai'
       const catalogResponse = await fetch(`${apiBase}/text/models`)
       if (!catalogResponse.ok) throw new Error('Could not load available tutor models. Please try again shortly.')
-      const catalog = await catalogResponse.json() as { id?: string; name?: string; paid_only?: boolean; pricing?: { completion?: number; completion_token?: number }; supported_endpoints?: string[] }[] | { data?: { id?: string; name?: string; paid_only?: boolean; pricing?: { completion?: number; completion_token?: number }; supported_endpoints?: string[] }[] }
-      const models = Array.isArray(catalog) ? catalog : catalog.data ?? []
-      const available = models.filter((item) => item.paid_only !== true && (item.pricing?.completion === 0 || item.pricing?.completion_token === 0))
+      const catalog = await catalogResponse.json() as { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[] | { data?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[]; models?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[] }
+      const models = Array.isArray(catalog) ? catalog : catalog.data ?? catalog.models ?? []
+      const numericPrices = (value: unknown): number[] => {
+        if (typeof value === 'number') return [value]
+        if (Array.isArray(value)) return value.flatMap(numericPrices)
+        if (value && typeof value === 'object') return Object.values(value as Record<string, unknown>).flatMap(numericPrices)
+        return []
+      }
+      const available = models.filter((item) => {
+        const prices = numericPrices(item.pricing)
+        return item.paid_only !== true && (item.free === true || (prices.length > 0 && prices.every((price) => price === 0)))
+      })
       const model = available.find((item) => item.id || item.name)
       if (!model) throw new Error('No zero-cost text models are currently listed by Pollinations. Your lessons and practice are still available.')
       const system = `You are a careful, supportive Grade 10 chemistry tutor. The student is currently studying “${lesson.title}” in ${lesson.unitTitle}. Explain at a Grade 10 level with clear steps, units, and balanced equations. When the student asks for an answer or is stuck, give a useful hint first and invite them to reason it out before revealing the solution. If they explicitly ask for the full answer, show it step by step. Be accurate and do not guess: say when you are uncertain or when information is missing. Use plain text, readable chemical formulas, and distinguish coefficients from subscripts.`
