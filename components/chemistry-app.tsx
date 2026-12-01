@@ -125,7 +125,7 @@ export default function ChemistryApp() {
       const apiBase = 'https://gen.pollinations.ai'
       const catalogResponse = await fetch(`${apiBase}/text/models`)
       if (!catalogResponse.ok) throw new Error('Could not load available tutor models. Please try again shortly.')
-      const catalog = await catalogResponse.json() as { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[] | { data?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[]; models?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; pricing?: Record<string, unknown> }[] }
+      const catalog = await catalogResponse.json() as { id?: string; name?: string; paid_only?: boolean; free?: boolean; agent?: boolean; pricing?: Record<string, unknown>; pricing_variants?: unknown[]; pricing_adjustments?: unknown[] }[] | { data?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; agent?: boolean; pricing?: Record<string, unknown>; pricing_variants?: unknown[]; pricing_adjustments?: unknown[] }[]; models?: { id?: string; name?: string; paid_only?: boolean; free?: boolean; agent?: boolean; pricing?: Record<string, unknown>; pricing_variants?: unknown[]; pricing_adjustments?: unknown[] }[] }
       const models = Array.isArray(catalog) ? catalog : catalog.data ?? catalog.models ?? []
       const numericPrices = (value: unknown): number[] => {
         if (typeof value === 'number' && Number.isFinite(value)) return [value]
