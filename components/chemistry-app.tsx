@@ -26,6 +26,7 @@ export default function ChemistryApp() {
   const [question, setQuestion] = useState('')
   const [tutorBusy, setTutorBusy] = useState(false)
   const [tutorToken, setTutorToken] = useState<string | null>(null)
+  const [tutorKeyInput, setTutorKeyInput] = useState('')
   const [element, setElement] = useState(elementData[3])
   const [formulaChoice, setFormulaChoice] = useState('')
   const [ph, setPh] = useState(7)
@@ -41,14 +42,7 @@ export default function ChemistryApp() {
   useEffect(() => { window.localStorage.setItem('chemistry10-progress', JSON.stringify(progress)) }, [progress])
   useEffect(() => {
     const savedToken = window.sessionStorage.getItem('pollinations-tutor-token')
-    if (savedToken) setTutorToken(savedToken)
-    const fragment = new URLSearchParams(window.location.hash.slice(1))
-    const returnedToken = fragment.get('api_key')
-    if (returnedToken) {
-      window.sessionStorage.setItem('pollinations-tutor-token', returnedToken)
-      setTutorToken(returnedToken)
-      window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    }
+    if (savedToken) { setTutorToken(savedToken); setTutorKeyInput(savedToken) }
   }, [])
   useEffect(() => { const openTutor = () => setShowTutor(true); window.addEventListener('open-chemistry-tutor', openTutor); return () => window.removeEventListener('open-chemistry-tutor', openTutor) }, [])
   const lesson = allLessons.find((item) => item.id === activeId) ?? allLessons[0]
@@ -129,18 +123,19 @@ export default function ChemistryApp() {
     setBalanceResult(`Balanced: ${formatSide(left, 0)} → ${formatSide(right, left.length)}`)
   }
   function connectTutor() {
-    const redirectUri = window.location.origin + window.location.pathname
-    const params = new URLSearchParams({
-      redirect_uri: redirectUri,
-      models: 'text',
-      budget: '1',
-      expiry: '7',
-    })
-    window.location.assign(`https://enter.pollinations.ai/authorize?${params.toString()}`)
+    const key = tutorKeyInput.trim()
+    if (!key.startsWith('sk_')) {
+      setMessages((current) => [...current, { role: 'assistant', content: 'Paste your Pollinations secret API key (it should start with sk_) first.' }])
+      return
+    }
+    window.sessionStorage.setItem('pollinations-tutor-token', key)
+    setTutorToken(key)
+    setMessages((current) => [...current, { role: 'assistant', content: 'Pollinations API key saved for this browser session.' }])
   }
   function disconnectTutor() {
     window.sessionStorage.removeItem('pollinations-tutor-token')
     setTutorToken(null)
+    setTutorKeyInput('')
     setMessages([])
   }
   async function sendTutor() {
@@ -210,7 +205,7 @@ export default function ChemistryApp() {
           <div className="lesson-layout"><div className="lesson-body">{lesson.sections.map((section, idx) => <article className="content-section" key={section.heading}><div className="section-number">{String(idx + 1).padStart(2, '0')}</div><div className="section-copy"><h2>{section.heading}</h2><p>{section.body}</p>{section.example && <div className="example-box"><span className="example-mark">i</span><div><strong>Let&apos;s see it</strong><p>{section.example}</p></div></div>}{lesson.id === 'particles' && idx === 2 && <BohrVisual electrons={8} />}{lesson.id === 'bond-types' && idx === 4 && <ShapeCards />}{lesson.id === 'energy-basics' && idx === 2 && <EnergyDiagram delta={-45} />}</div></article>)}<div className="lesson-footer"><div><span className="footer-check"><Check size={15} /></span><div><b>That&apos;s the idea.</b><span>Ready to see what you remember?</span></div></div><button className="primary-button" onClick={finishLesson}>Continue to practice <ArrowRight size={16} /></button></div></div><aside className="right-rail"><div className="rail-card learn-card"><div className="rail-icon"><Lightbulb size={17} /></div><div className="rail-label">QUICK RECALL</div><h3>Remember this</h3><p>{lesson.id === 'particles' ? 'Atomic number = protons. Mass number = protons + neutrons.' : lesson.id === 'balancing' ? 'Change coefficients to balance; never change subscripts.' : lesson.id === 'ph' ? 'One pH step = a tenfold change in [H⁺].' : lesson.id === 'energy-basics' ? 'ΔH = H(products) − H(reactants). Exothermic means ΔH is negative.' : 'Think about what the electrons are doing. That usually reveals the chemistry.'}</p></div><div className="rail-card"><div className="rail-label">YOUR MOMENTUM</div><div className="stat-line"><Activity size={16} /><span>Lessons done</span><b>{progress.completed.length}</b></div><div className="stat-line"><Trophy size={16} /><span>Practice accuracy</span><b>{average}%</b></div><div className="stat-line"><CircleHelp size={16} /><span>Needs another look</span><b>{progress.missed.length}</b></div><button className="rail-link" onClick={() => progress.missed.length ? (selectLesson(progress.missed[0]), openMode('practice')) : openMode('practice')}>{progress.missed.length ? 'Review missed questions' : 'Keep practicing'} <ArrowRight size={13} /></button></div><button className="ask-card" onClick={() => setShowTutor(true)}><span className="ask-spark"><Sparkles size={18} /></span><span><b>Stuck on something?</b><small>Your chemistry tutor can help.</small></span><ChevronRight size={17} /></button></aside></div>
         </>}
       </main>
-      {showTutor && <TutorPanel messages={messages} setMessages={setMessages} question={question} setQuestion={setQuestion} busy={tutorBusy} onSend={sendTutor} lesson={lesson} connected={Boolean(tutorToken)} onConnect={connectTutor} onDisconnect={disconnectTutor} onClose={() => setShowTutor(false)} />}
+      {showTutor && <TutorPanel messages={messages} setMessages={setMessages} question={question} setQuestion={setQuestion} busy={tutorBusy} onSend={sendTutor} lesson={lesson} connected={Boolean(tutorToken)} apiKey={tutorKeyInput} onApiKeyChange={setTutorKeyInput} onConnect={connectTutor} onDisconnect={disconnectTutor} onClose={() => setShowTutor(false)} />}
     </div>
   </div>
 }
@@ -229,8 +224,8 @@ function ExamView({ done, index, score, question, onAnswer, onRestart }: { done:
   return <div className="practice-wrap exam-wrap"><div className="practice-top"><div><div className="eyebrow">ALL FIVE UNITS · 15 QUESTIONS</div><h1>Exam practice</h1><p>A mixed review, with topics chosen across your course.</p></div><div className="exam-score"><b>{score}</b><span>correct</span></div></div>{done ? <div className="practice-card result-card"><span className="result-icon"><Trophy size={28} /></span><div className="eyebrow">EXAM COMPLETE</div><h2>{score} out of 15</h2><p>{score >= 12 ? 'Excellent work. Your foundations are coming together.' : score >= 8 ? 'Good progress. Review a couple of topics and give it another go.' : 'Every attempt helps. Revisit the lessons you found challenging.'}</p><button className="primary-button" onClick={onRestart}>Try again <RotateCcw size={15} /></button></div> : <div className="practice-card"><div className="exam-progress"><span style={{ width: `${(index + 1) / 15 * 100}%` }} /></div><div className="question-meta"><span className="question-number">Q{String(index + 1).padStart(2, '0')}</span><span className="difficulty-tag medium">MIXED REVIEW</span></div><h2>{question.question}</h2><div className="answer-list">{question.choices.map((choice, i) => <button className="answer-choice" disabled={selected !== null} onClick={() => { setSelected(i); onAnswer(i) }} key={choice}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><span>{choice}</span></button>)}</div><p className="exam-note">Your score updates as you go. Full explanations are available in each lesson&apos;s practice.</p></div>}</div>
 }
 
-function TutorPanel({ messages, setMessages, question, setQuestion, busy, onSend, lesson, connected, onConnect, onDisconnect, onClose }: { messages: { role: 'user' | 'assistant'; content: string }[]; setMessages: (x: { role: 'user' | 'assistant'; content: string }[]) => void; question: string; setQuestion: (x: string) => void; busy: boolean; onSend: () => void; lesson: Lesson; connected: boolean; onConnect: () => void; onDisconnect: () => void; onClose: () => void }) {
-  return <><button className="tutor-backdrop" aria-label="Close tutor" onClick={onClose} /><aside className="tutor-panel"><div className="tutor-header"><div className="tutor-title-icon"><Sparkles size={19} /></div><div><b>Your chemistry tutor</b><small>Grade 10 · Here to help</small></div><button className="tutor-auth-button" onClick={connected ? onDisconnect : onConnect}>{connected ? 'Disconnect' : 'Connect AI'}</button><button className="icon-button" aria-label="Close tutor" onClick={onClose}><X size={18} /></button></div><div className="tutor-context"><span className="context-pulse" /> {connected ? 'Pollinations connected' : 'Connect Pollinations to enable AI'} · Studying <b>{lesson.title}</b></div><div className="tutor-conversation">{messages.length === 0 ? <div className="tutor-welcome"><span className="welcome-orb"><Atom size={28} /></span><h3>Let&apos;s figure it out together.</h3><p>I&apos;ll start with a hint, then work through the chemistry step by step. Ask me about <b>{lesson.title.toLowerCase()}</b> or anything else in your course.</p><div className="suggested-questions">{['Can you explain this simply?', 'Give me a hint, not the answer', 'Walk me through an example'].map((text) => <button onClick={() => setQuestion(text)} key={text}>{text} <ArrowRight size={12} /></button>)}</div></div> : messages.map((m, i) => <div className={`chat-message ${m.role}`} key={`${i}-${m.role}`}><span className="chat-avatar">{m.role === 'assistant' ? <Sparkles size={13} /> : 'J'}</span><p>{m.content}</p></div>)}{busy && <div className="chat-message assistant"><span className="chat-avatar"><Sparkles size={13} /></span><p className="typing-dots"><i /><i /><i /></p></div>}</div><div className="tutor-compose"><div className="tutor-hint"><Lightbulb size={13} /> I&apos;ll offer a hint before the full solution.</div><div className="compose-box"><textarea aria-label="Ask your chemistry tutor" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask a chemistry question…" rows={2} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); onSend() } }} /><button aria-label="Send question" disabled={!question.trim() || busy} onClick={onSend}><Send size={16} /></button></div><div className="tutor-disclaimer">AI can make mistakes. Check important answers with your lesson.</div></div></aside></>
+function TutorPanel({ messages, setMessages, question, setQuestion, busy, onSend, lesson, connected, apiKey, onApiKeyChange, onConnect, onDisconnect, onClose }: { messages: { role: 'user' | 'assistant'; content: string }[]; setMessages: (x: { role: 'user' | 'assistant'; content: string }[]) => void; question: string; setQuestion: (x: string) => void; busy: boolean; onSend: () => void; lesson: Lesson; connected: boolean; apiKey: string; onApiKeyChange: (value: string) => void; onConnect: () => void; onDisconnect: () => void; onClose: () => void }) {
+  return <><button className="tutor-backdrop" aria-label="Close tutor" onClick={onClose} /><aside className="tutor-panel"><div className="tutor-header"><div className="tutor-title-icon"><Sparkles size={19} /></div><div><b>Your chemistry tutor</b><small>Grade 10 · Here to help</small></div>{connected ? <button className="tutor-auth-button" onClick={onDisconnect}>Disconnect</button> : <><input className="tutor-key-input" aria-label="Pollinations API key" type="password" placeholder="Paste sk_ API key" value={apiKey} onChange={(e) => onApiKeyChange(e.target.value)} /><button className="tutor-auth-button" onClick={onConnect}>Save key</button></>}<button className="icon-button" aria-label="Close tutor" onClick={onClose}><X size={18} /></button></div><div className="tutor-context"><span className="context-pulse" /> {connected ? 'Pollinations connected' : 'Connect Pollinations to enable AI'} · Studying <b>{lesson.title}</b></div><div className="tutor-conversation">{messages.length === 0 ? <div className="tutor-welcome"><span className="welcome-orb"><Atom size={28} /></span><h3>Let&apos;s figure it out together.</h3><p>I&apos;ll start with a hint, then work through the chemistry step by step. Ask me about <b>{lesson.title.toLowerCase()}</b> or anything else in your course.</p><div className="suggested-questions">{['Can you explain this simply?', 'Give me a hint, not the answer', 'Walk me through an example'].map((text) => <button onClick={() => setQuestion(text)} key={text}>{text} <ArrowRight size={12} /></button>)}</div></div> : messages.map((m, i) => <div className={`chat-message ${m.role}`} key={`${i}-${m.role}`}><span className="chat-avatar">{m.role === 'assistant' ? <Sparkles size={13} /> : 'J'}</span><p>{m.content}</p></div>)}{busy && <div className="chat-message assistant"><span className="chat-avatar"><Sparkles size={13} /></span><p className="typing-dots"><i /><i /><i /></p></div>}</div><div className="tutor-compose"><div className="tutor-hint"><Lightbulb size={13} /> I&apos;ll offer a hint before the full solution.</div><div className="compose-box"><textarea aria-label="Ask your chemistry tutor" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask a chemistry question…" rows={2} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); onSend() } }} /><button aria-label="Send question" disabled={!question.trim() || busy} onClick={onSend}><Send size={16} /></button></div><div className="tutor-disclaimer">AI can make mistakes. Check important answers with your lesson.</div></div></aside></>
 }
 
 
